@@ -226,6 +226,14 @@ const run = async () => {
         }
       }
 
+      if (localFile === fileContent) {
+        commands.logInfo(
+          `No changes to ${color.blue(flowConfig.path)} from ${color.yellow(friendlyName)}/${color.magenta(flowSid)} Revision ${color.cyan(revision.toString())}`
+        );
+        commands.endLogGroup();
+        continue;
+      }
+
       mkdirSync(dirname(flowConfig.path), { recursive: true });
       writeFileSync(flowConfig.path, fileContent, "utf8");
       flowWrites.push({
@@ -247,6 +255,11 @@ const run = async () => {
 
     if (!success) {
       commands.setFailed("Check failed.");
+    }
+
+    if (!flowWrites.length) {
+      commands.logInfo("All flows match source control. No pull request opened.");
+      return;
     }
 
     if (process.env.GITHUB_REPOSITORY) {
