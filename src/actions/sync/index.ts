@@ -23,6 +23,7 @@ import {
   generateMermaidSingleDiagram,
 } from "src/lib/helpers/mermaid-diagram";
 import { Twilio } from "twilio";
+import { hasOnlyLayoutOrSidChanges } from "../../lib/helpers/flow-comparison";
 
 const autoAddMissingWidgetProperties = async (
   twilioClient: Twilio,
@@ -226,6 +227,14 @@ const run = async () => {
         }
       }
 
+      if (oldFlowDefinition && hasOnlyLayoutOrSidChanges(oldFlowDefinition, studioFlowDefinition)) {
+        commands.logInfo(
+          `No changes besides layout or SIDs to ${color.blue(flowConfig.path)} from ${color.yellow(friendlyName)}/${color.magenta(flowSid)} Revision ${color.cyan(revision.toString())}`
+        );
+        commands.endLogGroup();
+        continue;
+      }
+
       mkdirSync(dirname(flowConfig.path), { recursive: true });
       writeFileSync(flowConfig.path, fileContent, "utf8");
       flowWrites.push({
@@ -247,6 +256,11 @@ const run = async () => {
 
     if (!success) {
       commands.setFailed("Check failed.");
+    }
+
+    if (!flowWrites.length) {
+      commands.logInfo("No flow changes besides layout or SIDs. No pull request opened.");
+      return;
     }
 
     if (process.env.GITHUB_REPOSITORY) {
