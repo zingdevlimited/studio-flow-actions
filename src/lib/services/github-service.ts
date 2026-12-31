@@ -10,9 +10,13 @@ interface IGithubService {
   ) => Promise<void>;
   openPullRequest: (branch: string, title: string, body: string) => Promise<void>;
   getFileContent: (path: string, tag: string) => Promise<string>;
+  getFileContentIfExists: (path: string, tag: string) => Promise<string | null>;
 }
 
 const GH_FILE_MODE = "100644" as const;
+
+const isNotFoundError = (err: unknown) =>
+  typeof err === "object" && err !== null && "status" in err && err.status === 404;
 
 export const GithubService = (ghToken: string): IGithubService => {
   const octokit = getOctokit(ghToken).rest;
@@ -26,6 +30,16 @@ export const GithubService = (ghToken: string): IGithubService => {
     GITHUB_RUN_ID,
   } = process.env;
   const [owner, repo] = process.env.GITHUB_REPOSITORY!.split("/");
+
+  const fetchFileContent = async (path: string, tag: string) => {
+    const contentResponse = await octokit.repos.getContent({
+      owner,
+      repo,
+      path,
+      ref: tag,
+    });
+    return Buffer.from((contentResponse.data as any).content, "base64").toString();
+  };
 
   return {
     commitFiles: async (files, branch, message) => {
@@ -95,18 +109,22 @@ export const GithubService = (ghToken: string): IGithubService => {
     getFileContent: async (path, tag) => {
       commands.logDebug(`GithubService: Get File '${path}' at '${tag}'`);
       try {
-        const contentResponse = await octokit.repos.getContent({
-          owner,
-          repo,
-          path,
-          ref: tag,
-        });
-        const content = Buffer.from((contentResponse.data as any).content, "base64").toString();
-        return content;
+        return await fetchFileContent(path, tag);
       } catch (err) {
         commands.logError(`GithubService: Failed to get file content - ${err}`);
         commands.setFailed(`Failed to retrieve file content for ${path}`);
         exit(1);
+      }
+    },
+    getFileContentIfExists: async (path, tag) => {
+      commands.logDebug(`GithubService: Get File '${path}' at '${tag}'`);
+      try {
+        return await fetchFileContent(path, tag);
+      } catch (err) {
+        if (isNotFoundError(err)) {
+          return null;
+        }
+        throw err;
       }
     },
   };

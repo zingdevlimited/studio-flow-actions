@@ -88,11 +88,27 @@ export const readFileLocalOrRemote = async (filePath: string) => {
 };
 
 export const tryReadFileLocalOrRemote = async (filePath: string) => {
-  try {
-    return await readFileLocalOrRemote(filePath);
-  } catch {
+  if (existsSync(filePath)) {
+    return readFileSync(filePath, "utf8");
+  }
+
+  if (process.env.GITHUB_ACTIONS !== "true") {
     return null;
   }
+
+  const githubToken = commands.getInput("TOKEN", true);
+  const githubService = GithubService(githubToken);
+  const { GITHUB_SHA } = process.env;
+  const content = await githubService.getFileContentIfExists(filePath, GITHUB_SHA!);
+
+  if (content === null) {
+    return null;
+  }
+
+  const dirName = dirname(filePath);
+  mkdirSync(dirName, { recursive: true });
+  writeFileSync(filePath, content, "utf8");
+  return content;
 };
 
 export const getConfiguration = async () => {
